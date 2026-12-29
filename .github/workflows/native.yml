@@ -1,0 +1,21 @@
+name: Build native (egui)
+
+on:
+  push:
+    branches: [native-egui]
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: native
+      - run: cargo build --release --manifest-path native/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rustboard-native
+          path: native/target/release/rustboard-native.exe
