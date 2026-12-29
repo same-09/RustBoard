@@ -170,6 +170,13 @@ pub struct Config {
     /// Which effect: an id from `fx::IDS` ("clean", "deep", "robot", ...).
     #[serde(default = "d_fx_preset")]
     pub fx_preset: String,
+    /// Run the mic effect on your own server instead of this PC. Off by default.
+    #[serde(default)]
+    pub fx_server_on: bool,
+    #[serde(default)]
+    pub fx_server_url: String,
+    #[serde(default)]
+    pub fx_server_key: String,
     /// Optional hotkey per mic effect: effect id -> keys. No entry = no hotkey.
     #[serde(default)]
     pub fx_keys: BTreeMap<String, Vec<String>>,
@@ -241,6 +248,9 @@ impl Default for Config {
             meters_on: true,
             fx_on: false,
             fx_preset: d_fx_preset(),
+            fx_server_on: false,
+            fx_server_url: String::new(),
+            fx_server_key: String::new(),
             fx_keys: BTreeMap::new(),
             ai_voice_on: false,
             ai_voice: String::new(),

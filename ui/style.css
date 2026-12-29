@@ -756,7 +756,8 @@ dialog::backdrop { background: rgba(0, 0, 0, 0.15); backdrop-filter: blur(2px); 
 
 
 /* ---------- sound tiles: picture on top, name below ---------- */
-.list { --tile: 112px; }
+/* rows keep their full height (name + keys) and the list scrolls, instead of squeezing and overlapping */
+.list { --tile: 112px; grid-auto-rows: max-content; }
 .list > .empty { grid-column: 1 / -1; }
 .sound {
   position: relative;

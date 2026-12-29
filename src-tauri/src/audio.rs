@@ -47,6 +47,8 @@ pub struct AudioSettings {
     pub gate_threshold: f32,
     /// mic sound effect: 0 = off, else the preset index in `fx::IDS`
     pub fx: u32,
+    /// run that effect on the user's server (None = on this PC)
+    pub fx_server: Option<crate::fx_remote::Server>,
     /// sounds get quieter while you speak (on the output that carries your mic)
     pub duck_on: bool,
     /// stops loud peaks (sounds and mic) from clipping
@@ -75,6 +77,8 @@ impl AudioSettings {
             gate_on: c.gate_on,
             gate_threshold: 10f32.powf(c.gate_threshold_db as f32 / 20.0),
             fx: crate::fx::active_index(c.fx_on, &c.fx_preset),
+            fx_server: (c.fx_server_on && !c.fx_server_url.is_empty())
+                .then(|| crate::fx_remote::Server { url: c.fx_server_url.trim().to_string(), key: c.fx_server_key.trim().to_string() }),
             duck_on: c.duck_on,
             limiter_on: c.limiter_on,
             live_sound_level: c.live_sound_level as f32 / 100.0,
@@ -696,6 +700,7 @@ impl Mic {
         fx: u32,
         levels: Arc<Levels>,
         ai: Option<crate::voice_ai::Plan>,
+        fx_server: Option<crate::fx_remote::Server>,
     ) -> Result<Mic, String> {
         let host = cpal::default_host();
         let in_dev = find_input(&host, input_name).ok_or_else(|| format!("Mic '{}' not found.", input_name))?;
@@ -718,7 +723,7 @@ impl Mic {
 
         // Jitter buffer: start playing after ~40 ms of mic is queued, never hold more than ~150 ms.
         // AI voice comes in blocks of ~120 ms, so it needs a deeper buffer.
-        let (max_ms, prime_ms) = if ai.is_some() { (700, 220) } else { (150, 40) };
+        let (max_ms, prime_ms) = if fx_server.is_some() { (900, 300) } else if ai.is_some() { (700, 220) } else { (150, 40) };
         let max_samples = (in_rate as usize) * max_ms / 1000;
         let prime_samples = (in_rate as usize) * prime_ms / 1000;
         let buffer: Arc<Mutex<VecDeque<f32>>> = Arc::new(Mutex::new(VecDeque::with_capacity(max_samples)));
@@ -748,6 +753,9 @@ impl Mic {
         let mut ai_in: VecDeque<f32> = VecDeque::new();
         let mut ai_blk: Vec<f32> = Vec::new();
         let mut last_voice: Option<std::time::Instant> = None;
+        let srv = fx_server.map(|s| crate::fx_remote::Remote::start(s, in_rate));
+        let mut srv_blk: Vec<f32> = Vec::new();
+        let srv_block = (in_rate as usize / 25).max(1); // 40 ms per message
         let input = in_dev
             .build_input_stream(
                 &in_conf,
@@ -797,8 +805,22 @@ impl Mic {
                         fx_now = want;
                         fx_chain = crate::fx::build(want, in_rate);
                     }
-                    if !fx_chain.is_empty() {
-                        fx_chain.process(&mut mono);
+                    // server effect when it is connected, else the same effect here
+                    match srv.as_ref().filter(|r| r.ready() && want != 0) {
+                        Some(r) => {
+                            srv_blk.extend_from_slice(&mono);
+                            while srv_blk.len() >= srv_block {
+                                r.send(want, srv_blk.drain(..srv_block).collect());
+                            }
+                            mono.clear();
+                            r.take_output(&mut mono);
+                        }
+                        None => {
+                            srv_blk.clear();
+                            if !fx_chain.is_empty() {
+                                fx_chain.process(&mut mono);
+                            }
+                        }
                     }
                     let v = f32::from_bits(in_vol.load(Ordering::Relaxed));
                     let level_out = rms(&mono);
@@ -1006,6 +1028,7 @@ struct Engine {
     mic: Option<Mic>,
     /// the AI Voice plan the mic was opened with
     ai_applied: Option<crate::voice_ai::Plan>,
+    fx_server_applied: Option<crate::fx_remote::Server>,
     levels: Arc<Levels>,
     on_error: Box<dyn Fn(String) + Send>,
 }
@@ -1034,7 +1057,7 @@ impl Engine {
                 p.mic_in != route.mic_in || p.mic_out != route.mic_out,
             ),
         };
-        let mic_changed = mic_changed || self.ai_applied != s.ai;
+        let mic_changed = mic_changed || self.ai_applied != s.ai || self.fx_server_applied != s.fx_server;
 
         if primary_changed {
             self.primary = self.open_output(&route.primary, true);
@@ -1056,6 +1079,7 @@ impl Engine {
                     s.fx,
                     Arc::clone(&self.levels),
                     s.ai.clone(),
+                    s.fx_server.clone(),
                 ) {
                     Ok(m) => self.mic = Some(m),
                     Err(e) => (self.on_error)(e),
@@ -1069,6 +1093,7 @@ impl Engine {
         }
 
         self.ai_applied = s.ai.clone();
+        self.fx_server_applied = s.fx_server.clone();
         self.applied = Some(route);
     }
 
@@ -1201,6 +1226,7 @@ pub fn spawn(levels: Arc<Levels>, on_error: impl Fn(String) + Send + 'static) ->
             secondary: None,
             mic: None,
             ai_applied: None,
+            fx_server_applied: None,
             levels,
             on_error: Box::new(on_error),
         };
@@ -1273,6 +1299,7 @@ mod tests {
             live_output: AUTO_CABLE.into(),
             gate_on: false, gate_threshold: 0.003,
             fx: 0,
+            fx_server: None,
             duck_on: false, limiter_on: true,
             live_sound_level: 0.7, live_mic_ceiling: 0.5, ai: None,
         }

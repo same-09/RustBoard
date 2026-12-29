@@ -5,6 +5,7 @@ mod ai_setup;
 mod audio;
 mod config;
 mod fx;
+mod fx_remote;
 mod hotkeys;
 mod images;
 mod library;

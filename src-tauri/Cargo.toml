@@ -19,6 +19,8 @@ rodio = { version = "0.19", default-features = false, features = ["symphonia-all
 
 # in-app update: download the setup from GitHub and check its SHA-256
 ureq = "2"
+# optional effect server (wss)
+tungstenite = { version = "0.24", features = ["native-tls"] }
 sha2 = "0.10"
 
 # AI Voice: unzip the voice models (.zip from voice-models.com)
