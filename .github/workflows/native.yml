@@ -5,6 +5,9 @@ on:
     branches: [native-egui]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -19,3 +22,9 @@ jobs:
         with:
           name: rustboard-native
           path: native/target/release/rustboard-native.exe
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: native-v0.3.0
+          name: Rustboard native (egui) v0.3.0
+          prerelease: true
+          files: native/target/release/rustboard-native.exe
