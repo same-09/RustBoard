@@ -93,6 +93,15 @@ impl eframe::App for App {
                                 .changed();
                         }
                     });
+                egui::ComboBox::from_label("Preset")
+                    .selected_text(
+                        self.cfg.presets.get(self.cfg.selected_preset).map(|p| p.name.clone()).unwrap_or_default(),
+                    )
+                    .show_ui(ui, |ui| {
+                        for (i, p) in self.cfg.presets.iter().enumerate() {
+                            ui.selectable_value(&mut self.cfg.selected_preset, i, &p.name);
+                        }
+                    });
                 changed |= ui.checkbox(&mut self.cfg.overlap, "Tumpuk").changed();
                 if changed {
                     self.apply();
@@ -106,14 +115,15 @@ impl eframe::App for App {
         }
 
         egui::CentralPanel::default().show(ctx, |ui| {
-            if self.cfg.sounds.is_empty() {
+            let sounds = self.cfg.presets.get(self.cfg.selected_preset).map(|p| p.sounds.as_slice()).unwrap_or_default();
+            if sounds.is_empty() {
                 ui.label("Belum ada suara. Tambah dulu lewat app lama.");
                 return;
             }
             let q = self.search.to_lowercase();
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    for s in self.cfg.sounds.iter().filter(|s| s.name.to_lowercase().contains(&q)) {
+                    for s in sounds.iter().filter(|s| s.name.to_lowercase().contains(&q)) {
                         let tile = egui::Button::new(&s.name).wrap();
                         if ui.add_sized([150.0, 80.0], tile).clicked() {
                             // ponytail: file pertama saja; acak multi-file menyusul bersama hotkey
